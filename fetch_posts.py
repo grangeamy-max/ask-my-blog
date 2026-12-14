@@ -1,6 +1,6 @@
 # Ask My Blog - Part 2, Step 3
 # This script fetches every post from the wordpress.com REST API and saves the raw JSON
-# Use the following command from the root of the repo to run: python fetch_posts.py
+# Use the following command from the root of the repository to run: python fetch_posts.py
 
 import json
 from pathlib import Path
@@ -11,10 +11,10 @@ import requests
 SITE = "amysimpsongrange.com"
 API_URL = f"https://public-api.wordpress.com/wp/v2/sites/{SITE}/posts"
 
-# Only ask for the fields we actually use - keeps the download as small as possible
+# Only request the fields that we actually use to keep the download as small as possible
 FIELDS = "id,date,modified,link,title,content"
 
-# 100 is the most that wordpress will return in one go
+# 100 is the most that wordpress will return at once, so we have to page through the results to get everything
 PER_PAGE = 100
 
 OUTPUT_FILE = Path("data/raw_posts.json")
