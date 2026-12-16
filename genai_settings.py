@@ -19,6 +19,9 @@ EMBED_MODEL = "cohere.embed-v4.0"
 EMBED_DIMENSIONS = 1536
 EMBED_URL = f"https://{GENAI_HOST}/20231130/actions/embedText"
 
+CHAT_URL = f"https://{GENAI_HOST}/20231130/actions/chat"
+RERANK_URL = f"https://{GENAI_HOST}/20231130/actions/rerankText"
+
 def embed_params():
     # The JSON that DBMS_VECTOR.UTL_TO_EMBEDDING(S) needs to call OCI Generative AI
 
