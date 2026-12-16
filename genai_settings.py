@@ -22,6 +22,10 @@ EMBED_URL = f"https://{GENAI_HOST}/20231130/actions/embedText"
 CHAT_URL = f"https://{GENAI_HOST}/20231130/actions/chat"
 RERANK_URL = f"https://{GENAI_HOST}/20231130/actions/rerankText"
 
+# Chosen in Part 5, Step 1 - the ones that are actually callable on-demand in London
+CHAT_MODEL = "cohere.command-a-03-2025"
+RERANK_MODEL = "cohere.rerank-v4.0-fast"
+
 def embed_params():
     # The JSON that DBMS_VECTOR.UTL_TO_EMBEDDING(S) needs to call OCI Generative AI
 

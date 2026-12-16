@@ -1,0 +1,112 @@
+# Ask My Blog - Part 5, Step 2
+# Find the best chunks for a question, in two stages:
+
+#  1. FIND   - vector search in the database: the 20 closest chunks (fast, a bit rough)
+#  2. RERANK - Cohere Rerank on OCI Generative AI reads the question and each of those 20 chunks side by side, and picks the best 5 (slower, much sharper)
+
+# Reranking runs from Python because the database's UTL_TO_RERANK can't call
+# OCI Generative AI (see Step 1).
+# Run from the root of the repo to compare the two stages side by side using the following command: python retrieve.py "How do I run an integration every weekday morning?"
+
+import sys
+import oci
+from db import get_connection
+from genai_client import COMPARTMENT_OCID, get_genai_client
+from genai_settings import RERANK_MODEL, embed_params
+
+CANDIDATES = 20   # how many chunks vector search hands to the reranker
+TOP_N = 5         # how many the reranker keeps
+
+EMBED_QUESTION = "select dbms_vector.utl_to_embedding(:question, json(:params)) from dual"
+
+FIND_CANDIDATES = """
+select c.post_id,
+       c.chunk_id,
+       p.title,
+       p.link,
+       c.chunk_text,
+       vector_distance(c.embedding, :question_vector, cosine) as distance
+from   post_chunks c
+join   posts p on p.id = c.post_id
+where  c.embedding is not null
+order  by distance
+fetch first :candidates rows only
+"""
+
+def find_candidates(cursor, question, candidates=CANDIDATES):
+    # Stage 1: the database's vector search, exactly as in Part 4
+    cursor.execute(EMBED_QUESTION, question=question, params=embed_params())
+    (question_vector,) = cursor.fetchone()
+
+    cursor.execute(FIND_CANDIDATES, question_vector=question_vector, candidates=candidates)
+    results = []
+    for rank, (post_id, chunk_id, title, link, text, distance) in enumerate(cursor, 1):
+        results.append({
+            "post_id": post_id,
+            "chunk_id": chunk_id,
+            "title": title,
+            "link": link,
+            "text": str(text),
+            "vector_rank": rank,
+            "similarity": 1 - distance,
+        })
+    return results
+
+
+def rerank(question, candidates, top_n=TOP_N, client=None):
+    # Stage 2: Cohere Rerank picks the best few from the candidates
+    client = client or get_genai_client()
+    api = oci.generative_ai_inference.models
+
+    # Same as the embeddings: the title goes in front, for context
+    documents = [f"{c['title']}\n\n{c['text']}" for c in candidates]
+
+    response = client.rerank_text(api.RerankTextDetails(
+        input=question,
+        documents=documents,
+        top_n=top_n,
+        compartment_id=COMPARTMENT_OCID,
+        serving_mode=api.OnDemandServingMode(model_id=RERANK_MODEL),
+    ))
+
+    best = []
+    for doc in response.data.document_ranks:
+        chunk = dict(candidates[doc.index])
+        chunk["rerank_score"] = doc.relevance_score
+        best.append(chunk)
+    return best
+
+
+def retrieve(cursor, question):
+    # Find, then rerank. This is what the answering script will use
+    return rerank(question, find_candidates(cursor, question))
+
+def preview(text, length=110):
+    return " ".join(text.split())[:length] + "..."
+
+def main():
+
+    question = " ".join(sys.argv[1:]) or "How do I run an integration every weekday morning?"
+
+    with get_connection() as connection:
+        with connection.cursor() as cursor:
+            candidates = find_candidates(cursor, question)
+
+    best = rerank(question, candidates)
+
+    print(f'\nQ: "{question}"\n')
+    print(f"BEFORE - vector search, top {TOP_N} of {len(candidates)}:\n")
+    for c in candidates[:TOP_N]:
+        print(f"  {c['vector_rank']:>2}. {c['title']}  (chunk {c['chunk_id']}, "
+              f"{c['similarity'] * 100:.0f}% similar)")
+        print(f"      {preview(c['text'])}")
+
+    print(f"\nAFTER - reranked by {RERANK_MODEL}:\n")
+    for rank, c in enumerate(best, 1):
+        print(f"  {rank}. {c['title']}  (chunk {c['chunk_id']}, score {c['rerank_score']:.2f}, "
+              f"was #{c['vector_rank']})")
+        print(f"      {preview(c['text'])}")
+    print()
+
+if __name__ == "__main__":
+    main()
