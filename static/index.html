@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ask My Blog</title>
+  <!-- Renders the answer's markdown (lists, bold, code) safely -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f5f2; --card: #ffffff; --ink: #1f1f1f; --muted: #6b6b6b;
+      --line: #e3e1dc; --accent: #c74634; --code-bg: #f1efea;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+    h1 { font-size: 28px; margin: 0 0 4px; }
+    .subtitle { color: var(--muted); margin: 0 0 28px; }
+    form { display: flex; gap: 10px; }
+    textarea {
+      flex: 1; resize: vertical; min-height: 52px; padding: 12px 14px;
+      font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--card);
+    }
+    textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+    button {
+      padding: 0 22px; font: inherit; font-weight: 600; color: #fff;
+      background: var(--accent); border: 0; border-radius: 8px; cursor: pointer;
+    }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    .examples { margin: 12px 0 0; color: var(--muted); font-size: 14px; }
+    .examples a { color: var(--muted); margin-right: 14px; cursor: pointer; }
+    .card {
+      margin-top: 28px; padding: 22px 24px; background: var(--card);
+      border: 1px solid var(--line); border-radius: 10px;
+    }
+    .card[hidden] { display: none; }
+    .question { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
+    .answer pre { background: var(--code-bg); padding: 12px; border-radius: 6px; overflow-x: auto; }
+    .answer code { background: var(--code-bg); padding: 1px 4px; border-radius: 4px; font-size: 14px; }
+    .answer pre code { padding: 0; }
+    .sources { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+    .sources h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 8px; }
+    .sources a { color: var(--accent); }
+    .meta { color: var(--muted); font-size: 13px; margin-top: 14px; }
+    .error { color: var(--accent); }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Ask My Blog</h1>
+  <p class="subtitle">Answers drawn only from posts on amysimpsongrange.com, with links to the source.</p>
+
+  <form id="ask-form">
+    <textarea id="question" maxlength="500" required
+              placeholder="e.g. How do I run an integration every weekday morning?"></textarea>
+    <button id="ask-button" type="submit">Ask</button>
+  </form>
+  <p class="examples">
+    Try:
+    <a data-q="How do I run an integration every weekday morning?">iCal schedules</a>
+    <a data-q="What are the different kinds of PL/SQL cursor?">PL/SQL cursors</a>
+    <a data-q="How did you become an Oracle ACE?">Oracle ACE</a>
+  </p>
+
+  <section id="result" class="card" hidden>
+    <p class="question" id="result-question"></p>
+    <div class="answer" id="result-answer"></div>
+    <div class="sources" id="result-sources" hidden>
+      <h2>Sources</h2>
+      <ul id="source-list"></ul>
+    </div>
+    <p class="meta" id="result-meta"></p>
+  </section>
+</main>
+
+<script>
+  const form = document.getElementById("ask-form");
+  const input = document.getElementById("question");
+  const button = document.getElementById("ask-button");
+  const result = document.getElementById("result");
+
+  // Clicking an example fills the box and asks it
+  document.querySelectorAll(".examples a").forEach(link => {
+    link.addEventListener("click", () => {
+      input.value = link.dataset.q;
+      form.requestSubmit();
+    });
+  });
+
+  // Enter asks; Shift+Enter adds a new line
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const question = input.value.trim();
+    if (question.length < 3) return;
+
+    button.disabled = true;
+    button.textContent = "Thinking…";
+    result.hidden = false;
+    document.getElementById("result-question").textContent = question;
+    document.getElementById("result-answer").innerHTML = "<p class='meta'>Searching the blog…</p>";
+    document.getElementById("result-sources").hidden = true;
+    document.getElementById("result-meta").textContent = "";
+
+    try {
+      const response = await fetch("/ask", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || "Something went wrong.");
+
+      document.getElementById("result-answer").innerHTML =
+        DOMPurify.sanitize(marked.parse(data.answer));
+
+      const list = document.getElementById("source-list");
+      list.innerHTML = "";
+      data.sources.forEach(source => {
+        const item = document.createElement("li");
+        const link = document.createElement("a");
+        link.href = source.link;
+        link.target = "_blank";
+        link.rel = "noopener";
+        link.textContent = source.title;
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+      document.getElementById("result-sources").hidden = data.sources.length === 0;
+      document.getElementById("result-meta").textContent = `Answered in ${data.seconds}s`;
+    } catch (error) {
+      const message = typeof error.message === "string" ? error.message : "Something went wrong.";
+      document.getElementById("result-answer").innerHTML = "";
+      const p = document.createElement("p");
+      p.className = "error";
+      p.textContent = message;
+      document.getElementById("result-answer").appendChild(p);
+    } finally {
+      button.disabled = false;
+      button.textContent = "Ask";
+    }
+  });
+</script>
+</body>
+</html>
