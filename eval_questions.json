@@ -9,6 +9,11 @@
     "expect": "Cursors",
     "note": "Refused in Part 6 - the problem we're fixing"
   },
+ {
+    "question": "What are the different kinds of PL/SQL cursor?",
+    "expect": "Cursors",
+    "note": "The web page's example - refused in Part 6"
+  },
   {
     "question": "How do I write an IF statement in PL/SQL?",
     "expect": "Conditional Statements"
