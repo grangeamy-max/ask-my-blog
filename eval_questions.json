@@ -1,0 +1,56 @@
+[
+  {
+    "question": "How do I run an integration every weekday morning?",
+    "expect": "iCal",
+    "note": "Worked in Part 5"
+  },
+  {
+    "question": "How do cursors work in PL/SQL?",
+    "expect": "Cursors",
+    "note": "Refused in Part 6 - the problem we're fixing"
+  },
+  {
+    "question": "How do I write an IF statement in PL/SQL?",
+    "expect": "Conditional Statements"
+  },
+  {
+    "question": "What is the Oracle ACE programme?",
+    "expect": "Oracle ACE"
+  },
+  {
+    "question": "How do I call an external API from OIC using OAuth with a client ID and secret?",
+    "expect": "Client Credentials"
+  },
+  {
+    "question": "Which roles does someone need in Oracle Integration to build and monitor integrations?",
+    "expect": "Service Roles"
+  },
+  {
+    "question": "Can Oracle Integration automate an application that doesn't have an API?",
+    "expect": "native RPA",
+    "note": "Worded differently from the post - tests meaning-based search"
+  },
+  {
+    "question": "How can an integration pull the details out of a scanned invoice?",
+    "expect": "Document Understanding",
+    "note": "Worded differently from the post - tests meaning-based search"
+  },
+  {
+    "question": "How do I save a file to an OCI bucket from an integration?",
+    "expect": "Object Storage"
+  },
+  {
+    "question": "How do I repeat a block of code for each row in PL/SQL?",
+    "expect": "LOOPs"
+  },
+  {
+    "question": "How do I make sourdough bread?",
+    "expect": null,
+    "note": "Not on the blog - should refuse"
+  },
+  {
+    "question": "How do I configure a Kubernetes ingress controller?",
+    "expect": null,
+    "note": "Not on the blog - should refuse"
+  }
+]
