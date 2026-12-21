@@ -10,6 +10,7 @@
 import json
 import re
 import sys
+from datetime import date
 from db import get_connection
 from genai_settings import CHAT_MODEL, CHAT_URL, CREDENTIAL_NAME
 from retrieve import retrieve
@@ -27,19 +28,29 @@ which part the blog doesn't cover. Never fill the gap from your own knowledge.
 - If none of the sources are relevant to the question at all, say exactly: \
 "I couldn't find that on the blog." - and nothing else.
 - Write in clear British English. Be concise: a short paragraph or a few bullet points.
-- Include a short code example only if one appears in the sources."""
+- Include a short code example only if one appears in the sources.
+- Each source shows when its post was published. If the question asks for the latest, \
+newest or most recent of something, base the answer on the most recently published \
+sources, and say when they were published."""
 
 GENERATE = "select dbms_vector.utl_to_generate_text(:prompt, json(:params)) from dual"
 
+def nice_date(d):
+    # e.g. 23 July 2026 
+    return f"{d.day} {d:%B %Y}" if d else "unknown date"
+
 def build_prompt(question, chunks):
+    # Part 7: each source now carries its publish date, and the model is told today's date
     sources = "\n\n".join(
-        f"[{n}] From the post \"{c['title']}\":\n{c['text']}"
+        f"[{n}] From the post \"{c['title']}\" (published {nice_date(c.get('published'))}):\n{c['text']}"
         for n, c in enumerate(chunks, 1)
     )
-    return f"{INSTRUCTIONS}\n\nSOURCES:\n\n{sources}\n\nQUESTION: {question}\n\nANSWER:"
+    today = f"Today's date is {nice_date(date.today())}."
+    return (f"{INSTRUCTIONS}\n\n{today}\n\nSOURCES:\n\n{sources}"
+            f"\n\nQUESTION: {question}\n\nANSWER:")
 
 def generate(cursor, prompt):
-    # The database calls the chat model itself - no text passes through the OCI SDK
+    # The database calls the chat model itself - no text passes through the OCI SDK."""
     params = json.dumps({
         "provider": "ocigenai",
         "credential_name": CREDENTIAL_NAME,

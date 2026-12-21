@@ -24,6 +24,7 @@ select c.post_id,
        c.chunk_id,
        p.title,
        p.link,
+       p.published_at,
        c.chunk_text,
        vector_distance(c.embedding, :question_vector, cosine) as distance
 from   post_chunks c
@@ -40,17 +41,19 @@ def find_candidates(cursor, question, candidates=CANDIDATES):
 
     cursor.execute(FIND_CANDIDATES, question_vector=question_vector, candidates=candidates)
     results = []
-    for rank, (post_id, chunk_id, title, link, text, distance) in enumerate(cursor, 1):
+    for rank, (post_id, chunk_id, title, link, published, text, distance) in enumerate(cursor, 1):
         results.append({
             "post_id": post_id,
             "chunk_id": chunk_id,
             "title": title,
             "link": link,
+            "published": published,   # Part 7: so the answer knows how old each source is
             "text": str(text),
             "vector_rank": rank,
             "similarity": 1 - distance,
         })
     return results
+
 
 def rerank(question, candidates, top_n=TOP_N, client=None):
     # Stage 2: Cohere Rerank picks the best few from the candidates
@@ -89,7 +92,7 @@ def share_places(ranked, top_n=TOP_N, max_per_post=MAX_PER_POST):
 
 
 def retrieve(cursor, question):
-    # Find, rerank ALL the candidates, then share the top places between posts.This is what the answering script uses.
+    # Find, rerank ALL the candidates, then share the top places between posts. This is what the answering script uses
     candidates = find_candidates(cursor, question)
     ranked = rerank(question, candidates, top_n=len(candidates))
     return share_places(ranked)
