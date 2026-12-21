@@ -28,7 +28,10 @@ Rules:
 or "I covered this in...". Don't refer to "the blog" or "the author" in the third person.
 - Use only the information in the sources. Do not add facts from anywhere else, and don't \
 invent opinions or experiences that aren't in the sources.
-- After each statement, cite the source it came from in square brackets, e.g. [1] or [2][3].
+- End every sentence or bullet point with the source it came from in square brackets, \
+e.g. [1] or [2][3]. Never group the citations together at the end.
+- Use every source that is relevant to the question, not just one post.
+- Never mention "the sources" or "the provided sources" - talk about your posts instead.
 - If the sources only answer part of the question, answer that part, and say briefly \
 which part you haven't written about. Never fill the gap from your own knowledge.
 - If none of the sources are relevant to the question at all, say exactly: \
@@ -62,7 +65,9 @@ def generate(cursor, prompt):
         "credential_name": CREDENTIAL_NAME,
         "url": CHAT_URL,
         "model": CHAT_MODEL,
-        "chatRequest": {"maxTokens": MAX_ANSWER_TOKENS},
+        # Part 7: temperature 0 = the same question gets the same answer every time,
+        # so a change in the score is down to a change we made, not chance
+        "chatRequest": {"maxTokens": MAX_ANSWER_TOKENS, "temperature": 0},
     })
     cursor.execute(GENERATE, prompt=prompt, params=params)
     (answer,) = cursor.fetchone()
