@@ -17,19 +17,17 @@ import json
 import time
 from datetime import datetime
 from pathlib import Path
-from answer import build_prompt, cited_sources, generate
+from answer import REFUSAL, build_prompt, cited_sources, generate
 from db import get_connection
 from retrieve import find_candidates, select_chunks
 
 QUESTIONS_FILE = Path("eval_questions.json")
 RESULTS_DIR = Path("data/eval")
-REFUSAL = "I couldn't find that on the blog."
 
 def matches(expect, title, link):
     # True if this post is the expected one (a word or phrase from its title or link)
     expect = expect.lower()
     return expect in title.lower() or expect in link.lower()
-
 
 def first_rank(chunks, expect):
     # The position of the first chunk from the expected post, or None

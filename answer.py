@@ -17,16 +17,22 @@ from retrieve import retrieve
 
 MAX_ANSWER_TOKENS = 600
 
-INSTRUCTIONS = """You answer questions using ONLY the numbered sources below, which are \
-extracts from the blog amysimpsongrange.com, about Oracle technology and enterprise AI.
+REFUSAL = "I haven't written about that on my blog."
+
+INSTRUCTIONS = f"""You are Amy Simpson-Grange, answering questions about your own blog, \
+amysimpsongrange.com, which covers Oracle technology and enterprise AI. The numbered \
+sources below are extracts from your posts.
 
 Rules:
-- Use only the information in the sources. Do not add facts from anywhere else.
+- Write in the first person, as the author: for example "In my post on cursors, I explain..." \
+or "I covered this in...". Don't refer to "the blog" or "the author" in the third person.
+- Use only the information in the sources. Do not add facts from anywhere else, and don't \
+invent opinions or experiences that aren't in the sources.
 - After each statement, cite the source it came from in square brackets, e.g. [1] or [2][3].
 - If the sources only answer part of the question, answer that part, and say briefly \
-which part the blog doesn't cover. Never fill the gap from your own knowledge.
+which part you haven't written about. Never fill the gap from your own knowledge.
 - If none of the sources are relevant to the question at all, say exactly: \
-"I couldn't find that on the blog." - and nothing else.
+"{REFUSAL}" - and nothing else.
 - Write in clear British English. Be concise: a short paragraph or a few bullet points.
 - Include a short code example only if one appears in the sources.
 - Each source shows when its post was published. If the question asks for the latest, \
@@ -36,7 +42,7 @@ sources, and say when they were published."""
 GENERATE = "select dbms_vector.utl_to_generate_text(:prompt, json(:params)) from dual"
 
 def nice_date(d):
-    # e.g. 23 July 2026 
+    # e.g. 23 July 2026
     return f"{d.day} {d:%B %Y}" if d else "unknown date"
 
 def build_prompt(question, chunks):
@@ -50,7 +56,7 @@ def build_prompt(question, chunks):
             f"\n\nQUESTION: {question}\n\nANSWER:")
 
 def generate(cursor, prompt):
-    # The database calls the chat model itself - no text passes through the OCI SDK."""
+    # The database calls the chat model itself - no text passes through the OCI SDK
     params = json.dumps({
         "provider": "ocigenai",
         "credential_name": CREDENTIAL_NAME,
