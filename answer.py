@@ -58,13 +58,14 @@ def build_prompt(question, chunks):
     return (f"{INSTRUCTIONS}\n\n{today}\n\nSOURCES:\n\n{sources}"
             f"\n\nQUESTION: {question}\n\nANSWER:")
 
-def generate(cursor, prompt):
-    # The database calls the chat model itself - no text passes through the OCI SDK
+def generate(cursor, prompt, model=CHAT_MODEL):
+    # The database calls the chat model itself - no text passes through the OCI SDK.
+    # Part 8: the model can be swapped, e.g. to compare models in evaluate.py
     params = json.dumps({
         "provider": "ocigenai",
         "credential_name": CREDENTIAL_NAME,
         "url": CHAT_URL,
-        "model": CHAT_MODEL,
+        "model": model,
         # Part 7: temperature 0 = the same question gets the same answer every time,
         # so a change in the score is down to a change we made, not chance
         "chatRequest": {"maxTokens": MAX_ANSWER_TOKENS, "temperature": 0},

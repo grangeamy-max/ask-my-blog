@@ -18,10 +18,18 @@ import time
 from datetime import datetime
 from pathlib import Path
 from answer import REFUSAL, build_prompt, cited_sources, generate
+from genai_settings import CHAT_MODEL
 from db import get_connection
 from retrieve import find_candidates, select_chunks
 
 QUESTIONS_FILE = Path("eval_questions.json")
+
+# Part 8: short names for the chat models available on demand in London
+MODELS = {
+    "command-a": "cohere.command-a-03-2025",
+    "llama-3.3": "meta.llama-3.3-70b-instruct",
+    "llama-4-scout": "meta.llama-4-scout-17b-16e-instruct",
+}
 RESULTS_DIR = Path("data/eval")
 
 def matches(expect, title, link):
@@ -36,14 +44,17 @@ def first_rank(chunks, expect):
             return rank
     return None
 
-def score(cursor, item):
+def score(cursor, item, model=CHAT_MODEL):
     question, expect = item["question"], item.get("expect")
     started = time.time()
 
     candidates = find_candidates(cursor, question)
     # Exactly the same steps as retrieve(), so we score what the app does
     best = select_chunks(question, candidates)
-    answer = generate(cursor, build_prompt(question, best))
+    prompt = build_prompt(question, best)
+    writing_started = time.time()
+    answer = generate(cursor, prompt, model=model)
+    writing_seconds = time.time() - writing_started
     refused = answer.strip().startswith(REFUSAL)
     cited = cited_sources(answer, best)
 
@@ -63,6 +74,10 @@ def score(cursor, item):
         "answer": answer,
         "cited": list(cited.values()),
         "seconds": round(time.time() - started, 1),
+        "model": model,
+        "writing_seconds": round(writing_seconds, 1),   # just the chat model's part
+        "chars_sent": len(prompt),
+        "chars_received": len(answer),
     }
 
 def show(r):
@@ -85,7 +100,10 @@ def main():
     parser = argparse.ArgumentParser(description="Score Ask My Blog")
     parser.add_argument("--label", default="run", help="a name for this run, e.g. baseline")
     parser.add_argument("--titles", action="store_true", help="list every post title and exit")
+    parser.add_argument("--model", default="command-a", choices=MODELS,
+                        help="which chat model writes the answers (Part 8)")
     args = parser.parse_args()
+    model = MODELS[args.model]
 
     with get_connection() as connection:
         with connection.cursor() as cursor:
@@ -94,10 +112,10 @@ def main():
                 return
 
             questions = json.loads(QUESTIONS_FILE.read_text())
-            print(f"\nScoring {len(questions)} questions ({args.label})...\n")
+            print(f"\nScoring {len(questions)} questions ({args.label}, {model})...\n")
             results = []
             for item in questions:
-                r = score(cursor, item)
+                r = score(cursor, item, model=model)
                 show(r)
                 results.append(r)
 
@@ -112,6 +130,13 @@ def main():
         print(f"  Answered right:    {sum(r['correct'] for r in answerable)}/{len(answerable)}")
     if unanswerable:
         print(f"  Refused correctly: {sum(r['correct'] for r in unanswerable)}/{len(unanswerable)}")
+
+    # Part 8: speed and size, for comparing models
+    writing = [r["writing_seconds"] for r in results]
+    print(f"\n  Writing time:      average {sum(writing) / len(writing):.1f}s, "
+          f"slowest {max(writing):.1f}s")
+    print(f"  Characters:        {sum(r['chars_sent'] for r in results):,} sent, "
+          f"{sum(r['chars_received'] for r in results):,} received")
 
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
