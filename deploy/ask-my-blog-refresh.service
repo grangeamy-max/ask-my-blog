@@ -1,0 +1,10 @@
+[Unit]
+Description=Ask My Blog - refresh the search from the blog
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=opc
+WorkingDirectory=/home/opc/ask-my-blog
+ExecStart=/bin/bash /home/opc/ask-my-blog/refresh.sh
