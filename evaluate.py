@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from answer import build_prompt, cited_sources, generate
 from db import get_connection
-from retrieve import find_candidates, rerank, share_places
+from retrieve import find_candidates, select_chunks
 
 QUESTIONS_FILE = Path("eval_questions.json")
 RESULTS_DIR = Path("data/eval")
@@ -29,6 +29,7 @@ def matches(expect, title, link):
     # True if this post is the expected one (a word or phrase from its title or link)
     expect = expect.lower()
     return expect in title.lower() or expect in link.lower()
+
 
 def first_rank(chunks, expect):
     # The position of the first chunk from the expected post, or None
@@ -42,8 +43,8 @@ def score(cursor, item):
     started = time.time()
 
     candidates = find_candidates(cursor, question)
-    # The same steps as retrieve(): rerank all 20, then share the top places
-    best = share_places(rerank(question, candidates, top_n=len(candidates)))
+    # Exactly the same steps as retrieve(), so we score what the app does
+    best = select_chunks(question, candidates)
     answer = generate(cursor, build_prompt(question, best))
     refused = answer.strip().startswith(REFUSAL)
     cited = cited_sources(answer, best)

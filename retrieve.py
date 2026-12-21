@@ -2,7 +2,7 @@
 # Find the best chunks for a question, in two stages:
 
 #  1. FIND   - vector search in the database: the 20 closest chunks (fast, a bit rough around the edges)
-#  2. RERANK - Cohere Rerank on OCI Generative AI reads the question and each of those 20 chunks side by side, and picks the best 5 (slower and sharper)
+#  2. RERANK - Cohere Rerank on OCI Generative AI reads the question and each of those 20 chunks side by side, and picks the best 5 (slower but sharper)
 
 # Reranking runs from Python because the database's UTL_TO_RERANK can't call OCI Generative AI (see Step 1)
 # Run from the root of the repo to compare the two stages side by side using the following command: python retrieve.py "How do I run an integration every weekday morning?"
@@ -16,6 +16,11 @@ from genai_settings import RERANK_MODEL, embed_params
 CANDIDATES = 20   # how many chunks vector search hands to the reranker
 TOP_N = 5         # how many the reranker keeps
 MAX_PER_POST = 2  # Part 7: no single post can take more than this many of the TOP_N places
+
+# Part 7: "latest" questions. When the reranker scores several chunks as near-equal
+# (within LATEST_MARGIN of the best score), the newest post goes first.
+LATEST_WORDS = ("latest", "newest", "most recent", "recent", "current release", "new release")
+LATEST_MARGIN = 0.05
 
 EMBED_QUESTION = "select dbms_vector.utl_to_embedding(:question, json(:params)) from dual"
 
@@ -91,11 +96,32 @@ def share_places(ranked, top_n=TOP_N, max_per_post=MAX_PER_POST):
     return chosen
 
 
-def retrieve(cursor, question):
-    # Find, rerank ALL the candidates, then share the top places between posts. This is what the answering script uses
-    candidates = find_candidates(cursor, question)
+def is_latest_question(question):
+    # A simple check: does the question ask for the latest/newest of something?
+    q = question.lower()
+    return any(word in q for word in LATEST_WORDS)
+
+
+def newest_first(ranked, margin=LATEST_MARGIN):
+    # Among the chunks the reranker scored as near-equal to the best one,put the most recently published first. Everything else keeps its order
+    best = ranked[0]["rerank_score"]
+    close = [c for c in ranked if c["rerank_score"] >= best - margin]
+    rest = [c for c in ranked if c["rerank_score"] < best - margin]
+    close.sort(key=lambda c: (c["published"], c["rerank_score"]), reverse=True)
+    return close + rest
+
+
+def select_chunks(question, candidates):
+    # Rerank ALL the candidates, put the newest first for 'latest' questions, then share the top places between posts
     ranked = rerank(question, candidates, top_n=len(candidates))
+    if is_latest_question(question):
+        ranked = newest_first(ranked)
     return share_places(ranked)
+
+
+def retrieve(cursor, question):
+    # Find, then select. This is what the answering script uses
+    return select_chunks(question, find_candidates(cursor, question))
 
 def preview(text, length=110):
     return " ".join(text.split())[:length] + "..."
@@ -107,7 +133,7 @@ def main():
         with connection.cursor() as cursor:
             candidates = find_candidates(cursor, question)
 
-    best = share_places(rerank(question, candidates, top_n=len(candidates)))
+    best = select_chunks(question, candidates)
 
     print(f'\nQ: "{question}"\n')
     print(f"BEFORE - vector search, top {TOP_N} of {len(candidates)}:\n")
