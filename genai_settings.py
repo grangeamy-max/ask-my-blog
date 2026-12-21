@@ -23,7 +23,9 @@ CHAT_URL = f"https://{GENAI_HOST}/20231130/actions/chat"
 RERANK_URL = f"https://{GENAI_HOST}/20231130/actions/rerankText"
 
 # Chosen in Part 5, Step 1 - the ones that are actually callable on-demand in London
-CHAT_MODEL = "cohere.command-a-03-2025"
+# CHAT_MODEL = "cohere.command-a-03-2025"
+# chosen in part 8 after model comparison, for the final version of the app
+CHAT_MODEL = "meta.llama-4-scout-17b-16e-instruct"
 RERANK_MODEL = "cohere.rerank-v4.0-fast"
 
 def embed_params():
