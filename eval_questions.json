@@ -49,6 +49,11 @@
     "expect": "LOOPs"
   },
   {
+    "question": "What's new in the latest release of Oracle Integration?",
+    "expect": "26.07",
+    "note": "Tests date awareness - 26.07 is the newest release post"
+  },
+  {
     "question": "How do I make sourdough bread?",
     "expect": null,
     "note": "Not on the blog - should refuse"
