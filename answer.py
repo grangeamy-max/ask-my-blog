@@ -3,8 +3,7 @@
 
 #  1. FIND + RERANK  - retrieve.py: the 5 best chunks for the question
 #  2. PROMPT         - the chunks become numbered sources, with instructions
-#  3. WRITE          - the DATABASE calls Cohere Command A on OCI Generative AI
-#                      (DBMS_VECTOR.UTL_TO_GENERATE_TEXT) to write the answer
+#  3. WRITE          - the DATABASE calls Cohere Command A on OCI Generative AI (DBMS_VECTOR.UTL_TO_GENERATE_TEXT) to write the answer
 
 # Run from the root of the repo using the following command: python answer.py "How do I run an integration every weekday morning?"
 
@@ -23,7 +22,9 @@ extracts from the blog amysimpsongrange.com, about Oracle technology and enterpr
 Rules:
 - Use only the information in the sources. Do not add facts from anywhere else.
 - After each statement, cite the source it came from in square brackets, e.g. [1] or [2][3].
-- If the sources don't contain the answer, say exactly: \
+- If the sources only answer part of the question, answer that part, and say briefly \
+which part the blog doesn't cover. Never fill the gap from your own knowledge.
+- If none of the sources are relevant to the question at all, say exactly: \
 "I couldn't find that on the blog." - and nothing else.
 - Write in clear British English. Be concise: a short paragraph or a few bullet points.
 - Include a short code example only if one appears in the sources."""
@@ -31,7 +32,6 @@ Rules:
 GENERATE = "select dbms_vector.utl_to_generate_text(:prompt, json(:params)) from dual"
 
 def build_prompt(question, chunks):
-
     sources = "\n\n".join(
         f"[{n}] From the post \"{c['title']}\":\n{c['text']}"
         for n, c in enumerate(chunks, 1)
@@ -39,7 +39,6 @@ def build_prompt(question, chunks):
     return f"{INSTRUCTIONS}\n\nSOURCES:\n\n{sources}\n\nQUESTION: {question}\n\nANSWER:"
 
 def generate(cursor, prompt):
-
     # The database calls the chat model itself - no text passes through the OCI SDK
     params = json.dumps({
         "provider": "ocigenai",
@@ -48,13 +47,12 @@ def generate(cursor, prompt):
         "model": CHAT_MODEL,
         "chatRequest": {"maxTokens": MAX_ANSWER_TOKENS},
     })
-
     cursor.execute(GENERATE, prompt=prompt, params=params)
     (answer,) = cursor.fetchone()
     return str(answer.read() if hasattr(answer, "read") else answer or "").strip()
 
-def cited_sources(answer, chunks):
 
+def cited_sources(answer, chunks):
     # The posts the answer actually cited, in order, without repeats
     numbers = [int(n) for n in re.findall(r"\[(\d+)\]", answer)]
     posts = {}
@@ -65,7 +63,6 @@ def cited_sources(answer, chunks):
     return posts
 
 def ask(cursor, question):
-
     chunks = retrieve(cursor, question)
     prompt = build_prompt(question, chunks)
     answer = generate(cursor, prompt)
