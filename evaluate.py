@@ -19,7 +19,7 @@ from datetime import datetime
 from pathlib import Path
 from answer import build_prompt, cited_sources, generate
 from db import get_connection
-from retrieve import find_candidates, rerank
+from retrieve import find_candidates, rerank, share_places
 
 QUESTIONS_FILE = Path("eval_questions.json")
 RESULTS_DIR = Path("data/eval")
@@ -42,7 +42,8 @@ def score(cursor, item):
     started = time.time()
 
     candidates = find_candidates(cursor, question)
-    best = rerank(question, candidates)
+    # The same steps as retrieve(): rerank all 20, then share the top places
+    best = share_places(rerank(question, candidates, top_n=len(candidates)))
     answer = generate(cursor, build_prompt(question, best))
     refused = answer.strip().startswith(REFUSAL)
     cited = cited_sources(answer, best)
@@ -65,7 +66,6 @@ def score(cursor, item):
         "seconds": round(time.time() - started, 1),
     }
 
-
 def show(r):
     mark = "PASS" if r["correct"] else "FAIL"
     if r.get("expect") is None:
@@ -77,12 +77,10 @@ def show(r):
         detail = f"vector {found} | rerank {kept} | {outcome}"
     print(f"  {mark}  {r['question'][:60]:<60}  {detail}")
 
-
 def list_titles(cursor):
     cursor.execute("select title, link from posts order by published_at desc")
     for title, link in cursor:
         print(f"  {title}\n      {link}")
-
 
 def main():
     parser = argparse.ArgumentParser(description="Score Ask My Blog")
@@ -121,7 +119,6 @@ def main():
     path = RESULTS_DIR / f"{stamp}-{args.label}.json"
     path.write_text(json.dumps(results, indent=2, ensure_ascii=False))
     print(f"\n  Full results saved to {path}\n")
-
 
 if __name__ == "__main__":
     main()

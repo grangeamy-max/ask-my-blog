@@ -1,11 +1,10 @@
 # Ask My Blog - Part 5, Step 2
 # Find the best chunks for a question, in two stages:
 
-#  1. FIND   - vector search in the database: the 20 closest chunks (fast, a bit rough)
-#  2. RERANK - Cohere Rerank on OCI Generative AI reads the question and each of those 20 chunks side by side, and picks the best 5 (slower, much sharper)
+#  1. FIND   - vector search in the database: the 20 closest chunks (fast, a bit rough around the edges)
+#  2. RERANK - Cohere Rerank on OCI Generative AI reads the question and each of those 20 chunks side by side, and picks the best 5 (slower and sharper)
 
-# Reranking runs from Python because the database's UTL_TO_RERANK can't call
-# OCI Generative AI (see Step 1).
+# Reranking runs from Python because the database's UTL_TO_RERANK can't call OCI Generative AI (see Step 1)
 # Run from the root of the repo to compare the two stages side by side using the following command: python retrieve.py "How do I run an integration every weekday morning?"
 
 import sys
@@ -16,6 +15,7 @@ from genai_settings import RERANK_MODEL, embed_params
 
 CANDIDATES = 20   # how many chunks vector search hands to the reranker
 TOP_N = 5         # how many the reranker keeps
+MAX_PER_POST = 2  # Part 7: no single post can take more than this many of the TOP_N places
 
 EMBED_QUESTION = "select dbms_vector.utl_to_embedding(:question, json(:params)) from dual"
 
@@ -52,7 +52,6 @@ def find_candidates(cursor, question, candidates=CANDIDATES):
         })
     return results
 
-
 def rerank(question, candidates, top_n=TOP_N, client=None):
     # Stage 2: Cohere Rerank picks the best few from the candidates
     client = client or get_genai_client()
@@ -77,22 +76,35 @@ def rerank(question, candidates, top_n=TOP_N, client=None):
     return best
 
 
+def share_places(ranked, top_n=TOP_N, max_per_post=MAX_PER_POST):
+    # Part 7: take the best chunks in reranked order, but at most max_per_post from any one post - so one post can't crowd out all the others
+    chosen, per_post = [], {}
+    for chunk in ranked:
+        if per_post.get(chunk["post_id"], 0) < max_per_post:
+            chosen.append(chunk)
+            per_post[chunk["post_id"]] = per_post.get(chunk["post_id"], 0) + 1
+        if len(chosen) == top_n:
+            break
+    return chosen
+
+
 def retrieve(cursor, question):
-    # Find, then rerank. This is what the answering script will use
-    return rerank(question, find_candidates(cursor, question))
+    # Find, rerank ALL the candidates, then share the top places between posts.This is what the answering script uses.
+    candidates = find_candidates(cursor, question)
+    ranked = rerank(question, candidates, top_n=len(candidates))
+    return share_places(ranked)
 
 def preview(text, length=110):
     return " ".join(text.split())[:length] + "..."
 
 def main():
-
     question = " ".join(sys.argv[1:]) or "How do I run an integration every weekday morning?"
 
     with get_connection() as connection:
         with connection.cursor() as cursor:
             candidates = find_candidates(cursor, question)
 
-    best = rerank(question, candidates)
+    best = share_places(rerank(question, candidates, top_n=len(candidates)))
 
     print(f'\nQ: "{question}"\n')
     print(f"BEFORE - vector search, top {TOP_N} of {len(candidates)}:\n")
